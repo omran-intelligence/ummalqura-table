@@ -48,6 +48,10 @@ def test_outside_table():
     assert from_gregorian("2077-11-17") is None
 
 
+def test_datetime_is_reduced_to_its_date():
+    assert from_gregorian(dt.datetime(2024, 3, 11, 23, 59)) == (1445, 9, 1)
+
+
 def test_parse():
     assert parse("1445/09/01 هـ") == (1445, 9, 1)
 
@@ -55,7 +59,7 @@ def test_parse():
 def test_cli(capsys):
     assert main(["1445/09/01"]) == 0
     assert "2024-03-11" in capsys.readouterr().out
-    assert main(["1445-02-30"]) in (0, 1)
+    assert main(["1445-01-30"]) == 1
     assert main(["--to-hijri", "2024-03-11"]) == 0
     assert "1445-09-01" in capsys.readouterr().out
 
@@ -73,8 +77,8 @@ def test_cross_check_hijridate_every_day():
 
 def _tabular(y, m, d, epoch_jdn):
     """Arithmetic (tabular) Islamic calendar, 30-year cycle with leap years
-    2, 5, 7, 10, 13, 16, 18, 21, 24, 26, 29. epoch_jdn is 1948439 (15 July 622)
-    or 1948440 (16 July 622): implementations differ on which one to use."""
+    2, 5, 7, 10, 13, 16, 18, 21, 24, 26, 29. epoch_jdn is 1948439 (15 July 622, Julian)
+    or 1948440 (16 July 622, Julian): implementations differ on which one to use."""
     jdn = d + math.ceil(29.5 * (m - 1)) + (y - 1) * 354 + (3 + 11 * y) // 30 + epoch_jdn - 1
     return dt.date.fromordinal(jdn - 1721425)
 

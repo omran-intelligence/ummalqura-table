@@ -99,9 +99,13 @@ def to_gregorian(text) -> Converted:
 
 
 def from_gregorian(day: dt.date | str) -> tuple[int, int, int] | None:
-    """Umm al-Qura (year, month, day) of a Gregorian date, None outside the table."""
+    """Umm al-Qura (year, month, day) of a Gregorian date, None outside the table.
+
+    A datetime (or a pandas Timestamp) is reduced to its date; the time is ignored."""
     if isinstance(day, str):
         day = dt.date.fromisoformat(day)
+    elif isinstance(day, dt.datetime):
+        day = day.date()
     by_ym, starts, keys = _table()
     i = bisect.bisect_right(starts, day) - 1
     if i < 0:

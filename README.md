@@ -16,9 +16,9 @@ Range: 1 Muharram 1356 (14 March 1937) to the end of Dhu al-Hijja 1500 (16 Novem
 
 ## Why a table
 
-Umm al-Qura is not an arithmetic calendar. Each month has 29 or 30 days depending on the moon, and the official computation rules changed in 1392, 1420 and 1423 AH. The arithmetic (tabular) Islamic calendar is a fixed 30-year cycle of month lengths, and it drifts from Umm al-Qura by one or two days.
+Umm al-Qura is not an arithmetic calendar. Each month has 29 or 30 days depending on the moon (one printed month has 28, see Data and credits), and the official computation rules changed in 1392, 1420 and 1423 AH. The arithmetic (tabular) Islamic calendar is a fixed 30-year cycle of month lengths, and it differs from Umm al-Qura by up to two days, in either direction.
 
-One example: 1 Safar 1446 is 5 August 2024 in Umm al-Qura. The tabular calendar gives 6 August or 7 August, depending on which epoch (15 or 16 July 622) the implementation uses. Over the 51,383 days in this table, the tabular calendar returns a different Gregorian date for 20,798 of them with the first epoch and 33,741 with the second. Both counts are computed in `tests/test_ummalqura.py`.
+One example: 1 Safar 1446 is 5 August 2024 in Umm al-Qura. The tabular calendar gives 6 August or 7 August, depending on which epoch (15 or 16 July 622, Julian) the implementation uses. Over the 51,383 days in this table, with the most common leap-year scheme (year 16 of the cycle is leap), the tabular calendar returns a different Gregorian date for 20,798 of them with the first epoch and 33,741 with the second. Both counts are computed in `tests/test_ummalqura.py`.
 
 A one-day error on a licence expiry date can put it on the wrong side of a deadline. This package ships the start date and length of every Umm al-Qura month and does nothing but look them up.
 
@@ -76,8 +76,7 @@ Output is tab-separated. The exit code is 1 if any date was refused.
 
 - The table starts at 1356 AH. Earlier dates are refused.
 - Months after the current year are projections of the published KACST rule and may differ from later official announcements.
-- `from_gregorian` takes a `datetime.date` or an ISO `YYYY-MM-DD` string. It returns `None` outside the table and raises `ValueError` on a string that is not a valid ISO date (the command line prints `n/a` instead).
-- No month names, formatting or date arithmetic. For those, use hijridate (below).
+- `from_gregorian` takes a `datetime.date`, a `datetime.datetime` or pandas `Timestamp` (the time is ignored), or an ISO date string. Strings go through Python's `date.fromisoformat`, so `YYYY-MM-DD` always works and Python 3.11+ also accepts forms such as `20240311`. It returns `None` outside the table and raises `ValueError` on a string it cannot read (the command line prints `n/a` instead).
 
 ## How this differs from hijridate
 
