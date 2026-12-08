@@ -1,5 +1,5 @@
 import datetime as dt
-import random
+import math
 
 import pytest
 
@@ -60,10 +60,37 @@ def test_cli(capsys):
     assert "1445-09-01" in capsys.readouterr().out
 
 
-def test_cross_check_hijridate_sample():
+def test_cross_check_hijridate_every_day():
     hijridate = pytest.importorskip("hijridate")
-    rng = random.Random(0)
-    for _ in range(3000):
-        d = dt.date(1937, 3, 14) + dt.timedelta(days=rng.randrange(51000))
+    d, end, n = dt.date(1937, 3, 14), dt.date(2077, 11, 16), 0
+    while d <= end:
         h = hijridate.Gregorian(d.year, d.month, d.day).to_hijri()
         assert from_gregorian(d) == (h.year, h.month, h.day)
+        d += dt.timedelta(days=1)
+        n += 1
+    assert n == 51383
+
+
+def _tabular(y, m, d, epoch_jdn):
+    """Arithmetic (tabular) Islamic calendar, 30-year cycle with leap years
+    2, 5, 7, 10, 13, 16, 18, 21, 24, 26, 29. epoch_jdn is 1948439 (15 July 622)
+    or 1948440 (16 July 622): implementations differ on which one to use."""
+    jdn = d + math.ceil(29.5 * (m - 1)) + (y - 1) * 354 + (3 + 11 * y) // 30 + epoch_jdn - 1
+    return dt.date.fromordinal(jdn - 1721425)
+
+
+def test_arithmetic_calendar_differs_from_umm_al_qura():
+    # The figures quoted in the README "Why a table" section.
+    assert to_gregorian("1446-02-01").gregorian == "2024-08-05"
+    assert _tabular(1446, 2, 1, 1948439) == dt.date(2024, 8, 6)
+    assert _tabular(1446, 2, 1, 1948440) == dt.date(2024, 8, 7)
+    for epoch, expected in ((1948439, 20798), (1948440, 33741)):
+        d, end, wrong, worst = dt.date(1937, 3, 14), dt.date(2077, 11, 16), 0, 0
+        while d <= end:
+            t = _tabular(*from_gregorian(d), epoch)
+            if t != d:
+                wrong += 1
+                worst = max(worst, abs((t - d).days))
+            d += dt.timedelta(days=1)
+        assert wrong == expected
+        assert worst == 2

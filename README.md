@@ -1,74 +1,103 @@
 # ummalqura-table
 
-Exact conversion between the Saudi Umm al-Qura Hijri calendar and the Gregorian calendar, by table lookup. Pure Python standard library, no dependencies.
-
-It is built for one practical job: reading dates printed on Saudi administrative documents (licences, permits, registrations) such as `1445/09/01 هـ` or `١٤٤٥/٠٩/٠١`, and turning them into Gregorian dates without ever inventing a day.
-
-## Why a table
-
-Umm al-Qura is not an arithmetic calendar. Each month has 29 or 30 days depending on the moon, and the official computation rules changed in 1392, 1420 and 1423 AH. An "average year" formula is off by a day or two in many months. This package ships the start date and length of every month from Muharram 1356 (14 March 1937) to Dhu al-Hijja 1500 (ending 16 November 2077) and does nothing but look them up.
-
-## Install and use
+Convert dates between the Saudi Umm al-Qura Hijri calendar and the Gregorian calendar, by looking them up in the published month-start table. It reads dates as they are printed on Saudi licences, permits and registrations (`1445/09/01 هـ`, `١٤٤٥/٠٩/٠١`) and refuses a date it cannot convert instead of guessing. Pure Python, no dependencies, MIT.
 
 ```
-pip install .
+pip install "git+https://github.com/omran-intelligence/ummalqura-table"
 ```
 
 ```python
-from ummalqura import to_gregorian, from_gregorian
+from ummalqura import to_gregorian
+to_gregorian("١٤٤٥/٠٩/٠١ هـ").gregorian
+# '2024-03-11'
+```
+
+Range: 1 Muharram 1356 (14 March 1937) to the end of Dhu al-Hijja 1500 (16 November 2077).
+
+## Why a table
+
+Umm al-Qura is not an arithmetic calendar. Each month has 29 or 30 days depending on the moon, and the official computation rules changed in 1392, 1420 and 1423 AH. The arithmetic (tabular) Islamic calendar is a fixed 30-year cycle of month lengths, and it drifts from Umm al-Qura by one or two days.
+
+One example: 1 Safar 1446 is 5 August 2024 in Umm al-Qura. The tabular calendar gives 6 August or 7 August, depending on which epoch (15 or 16 July 622) the implementation uses. Over the 51,383 days in this table, the tabular calendar returns a different Gregorian date for 20,798 of them with the first epoch and 33,741 with the second. Both counts are computed in `tests/test_ummalqura.py`.
+
+A one-day error on a licence expiry date can put it on the wrong side of a deadline. This package ships the start date and length of every Umm al-Qura month and does nothing but look them up.
+
+## Usage
+
+```python
+from ummalqura import to_gregorian, from_gregorian, month_length
 
 to_gregorian("1445/09/01 هـ")
 # Converted(hijri='1445/09/01 هـ', gregorian='2024-03-11', reason=None, basis='1423 rule (KACST)')
 
-to_gregorian("1445-01-30")      # Muharram 1445 has 29 days
-# Converted(..., gregorian=None, reason='day 30 in a month of 29 days', ...)
+to_gregorian("1445-01-30")
+# Converted(hijri='1445-01-30', gregorian=None, reason='day 30 in a month of 29 days', basis='1423 rule (KACST)')
 
-from_gregorian("2024-03-11")    # (1445, 9, 1)
+to_gregorian("01/09/1445")
+# Converted(hijri='01/09/1445', gregorian=None, reason='unreadable form (year-month-day expected)', basis=None)
+
+from_gregorian("2024-03-11")
+# (1445, 9, 1)
+
+month_length(1445, 1)
+# 29
 ```
+
+`to_gregorian` never raises on bad input: it returns a `Converted` with `gregorian=None` and a `reason`, so you can run it over a column of messy records and filter afterwards. `basis` names the source that defines that month (see Data and credits).
 
 Command line:
 
 ```
-ummalqura 1445/09/01 "١٤٤٥/٠٩/٠١ هـ"
-ummalqura --to-hijri 2024-03-11
+$ ummalqura 1445/09/01 "١٤٤٥/٠٩/٠١ هـ" 1445-01-30
+1445/09/01	2024-03-11	[1423 rule (KACST)]
+١٤٤٥/٠٩/٠١ هـ	2024-03-11	[1423 rule (KACST)]
+1445-01-30	n/a (day 30 in a month of 29 days)
+
+$ ummalqura --to-hijri 2024-03-11
+2024-03-11	1445-09-01
 ```
 
-The exit code is 1 if any date was refused.
+Output is tab-separated. The exit code is 1 if any date was refused.
 
 ### What the parser accepts
 
-- `YYYY-MM-DD`, `YYYY/MM/DD`, `YYYY.MM.DD`, one or two digit month and day
+- `YYYY-MM-DD`, `YYYY/MM/DD`, `YYYY.MM.DD`, with one or two digit month and day
 - Arabic-Indic (`٠-٩`) and Extended Arabic-Indic (`۰-۹`) digits
 - an era marker before or after the date: `هـ`, `ه`, `AH`, `H`
 
-### What is refused (returned with a reason, never guessed)
+### What it refuses (with a reason, never guessed)
 
-- text that is not year-month-day (day-first forms such as `01/09/1445` are refused, not reinterpreted)
+- text that is not year-month-day. Day-first forms such as `01/09/1445` are refused, not reinterpreted
 - a month outside 1..12, or day 0
 - day 30 in a 29-day month. Some documents print such a date; it is not rolled over into the next month
 - a year outside 1356..1500
 
-Every successful conversion also reports which source defines that month (`basis`).
+## Limits
+
+- The table starts at 1356 AH. Earlier dates are refused.
+- Months after the current year are projections of the published KACST rule and may differ from later official announcements.
+- `from_gregorian` takes a `datetime.date` or an ISO `YYYY-MM-DD` string. It returns `None` outside the table and raises `ValueError` on a string that is not a valid ISO date (the command line prints `n/a` instead).
+- No month names, formatting or date arithmetic. For those, use hijridate (below).
 
 ## How this differs from hijridate
 
-[hijridate](https://pypi.org/project/hijridate/) (formerly hijri-converter) is the established library and uses the same underlying van Gent table. On a random sample of days across the whole range, both libraries give identical results (this is checked in the test suite when `hijridate` is installed). Differences are in scope, not in the calendar:
+[hijridate](https://pypi.org/project/hijridate/) (formerly hijri-converter) is the established library and uses the same van Gent table. For every one of the 51,383 days in the range, both libraries return the same Hijri date; the test suite checks this when `hijridate` is installed. The differences are in scope:
 
 - **Range**: hijridate covers 1343-1500 AH; this package starts at 1356 AH, where the van Gent data file starts.
 - **Parsing**: hijridate takes integers. This package parses printed strings, Arabic-Indic digits and the `هـ` marker.
-- **Invalid dates**: hijridate raises an exception; this package returns a result object with the reason, which suits batch processing of messy records.
+- **Invalid dates**: hijridate raises an exception; this package returns a result with the reason.
 - **Provenance**: each result says which historical rule or printed table defines the month.
-- **Features**: hijridate has much more (month names, formatting, date arithmetic, localisation). If you need those, use hijridate.
+- **Features**: hijridate has month names, formatting, date arithmetic and localisation. If you need those, use hijridate.
 
 ## Data and credits
 
-The month-start table comes from the Umm al-Qura data published by **R. H. van Gent** (Utrecht University), <https://webspace.science.uu.nl/~gent0113/islam/ummalqura.htm>. His compilation draws on:
+The month-start table (`src/ummalqura/data/ummalqura-month-starts.json`, 1,740 months) comes from the Umm al-Qura data published by **R. H. van Gent** (Utrecht University), <https://webspace.science.uu.nl/~gent0113/islam/ummalqura.htm>. His compilation draws on:
 
 - 1356-1411 AH: the calendar conversion table published in the early 1990s by the Research Institute of **King Fahd University of Petroleum and Minerals (KFUPM)**, Dhahran;
 - 1392-1419 AH: the rule then in force (new moon less than 3 hours after Saudi midnight);
 - 1420 AH onward: the rules of **King Abdulaziz City for Science and Technology (KACST)**, which computes the official calendar.
 
-One month of the printed KFUPM table (Sha'ban 1364) has 28 days; it is kept as printed. Dates after the current year are projections of the published rules and may differ from later official announcements.
+One month of the printed KFUPM table (Sha'ban 1364) has 28 days; it is kept as printed.
 
 To regenerate the table:
 
@@ -80,9 +109,13 @@ python tools/build_table.py islamcalendar_dat.js
 ## Tests
 
 ```
+git clone https://github.com/omran-intelligence/ummalqura-table
+cd ummalqura-table
 pip install -e ".[test]"
 pytest
 ```
+
+The suite converts every day of the range both ways and checks it against hijridate.
 
 ## Licence
 
@@ -90,4 +123,4 @@ MIT for the code. The calendar data remains credited to its authors above.
 
 ---
 
-Built by Omran Intelligence (https://omranintelligence.com), Saudi real-estate data.
+Maintained by [Omran Intelligence](https://omranintelligence.com), Saudi real-estate data. We wrote it to date licences and permits without inventing a day, the same rule we apply to the figures we publish: [how we source and date them](https://omranintelligence.com/insights/methodology/).
