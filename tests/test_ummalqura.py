@@ -1,0 +1,69 @@
+import datetime as dt
+import random
+
+import pytest
+
+from ummalqura import from_gregorian, month_length, parse, to_gregorian
+from ummalqura.__main__ import main
+
+
+@pytest.mark.parametrize("text,iso", [
+    ("1445-09-01", "2024-03-11"),
+    ("1445/09/01 هـ", "2024-03-11"),
+    ("١٤٤٥/٠٩/٠١ هـ", "2024-03-11"),
+    ("1445/9/1 AH", "2024-03-11"),
+    ("1356-01-01", "1937-03-14"),
+])
+def test_known_dates(text, iso):
+    assert to_gregorian(text).gregorian == iso
+
+
+@pytest.mark.parametrize("text", [None, "", "1445-13-01", "1445-09-00", "abc", "1355-12-01", "1501-01-01",
+                                  "01/09/1445"])
+def test_refused(text):
+    r = to_gregorian(text)
+    assert r.gregorian is None and r.reason
+
+
+def test_day_30_in_29_day_month_refused_not_rolled():
+    for y in range(1440, 1450):
+        for m in range(1, 13):
+            if month_length(y, m) == 29:
+                r = to_gregorian(f"{y}-{m:02d}-30")
+                assert r.gregorian is None and "29" in r.reason
+                return
+    pytest.fail("no 29-day month found")
+
+
+def test_round_trip_every_day():
+    d, end = dt.date(1937, 3, 14), dt.date(2077, 11, 16)
+    while d <= end:
+        y, m, day = from_gregorian(d)
+        assert to_gregorian(f"{y}-{m:02d}-{day:02d}").gregorian == d.isoformat()
+        d += dt.timedelta(days=1)
+
+
+def test_outside_table():
+    assert from_gregorian("1937-03-13") is None
+    assert from_gregorian("2077-11-17") is None
+
+
+def test_parse():
+    assert parse("1445/09/01 هـ") == (1445, 9, 1)
+
+
+def test_cli(capsys):
+    assert main(["1445/09/01"]) == 0
+    assert "2024-03-11" in capsys.readouterr().out
+    assert main(["1445-02-30"]) in (0, 1)
+    assert main(["--to-hijri", "2024-03-11"]) == 0
+    assert "1445-09-01" in capsys.readouterr().out
+
+
+def test_cross_check_hijridate_sample():
+    hijridate = pytest.importorskip("hijridate")
+    rng = random.Random(0)
+    for _ in range(3000):
+        d = dt.date(1937, 3, 14) + dt.timedelta(days=rng.randrange(51000))
+        h = hijridate.Gregorian(d.year, d.month, d.day).to_hijri()
+        assert from_gregorian(d) == (h.year, h.month, h.day)
